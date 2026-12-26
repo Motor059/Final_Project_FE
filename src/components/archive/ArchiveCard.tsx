@@ -57,7 +57,7 @@ export default function ArchiveCard({ record, company, liked, popular, onLike, o
       <div className="arc-sub row"><span>받은 질문 {record.questions.length}개{popular && <span className="arc-sum">하트 {archiveLikeCount(record, liked)}</span>}</span>{record.reported && <span className="rep-done">신고함</span>}</div>
       <ol className="arcq" id={`${id}-questions`}>
         {shown.map((question, index) => (
-          <li key={question.id}><span className="n">{index + 1}</span><span className="t">{question.text}</span><button type="button" className={`icbtn ${liked[question.id] ? "liked" : ""}`} onClick={() => onLike(question.id)} aria-pressed={!!liked[question.id]} aria-label={`질문 ${index + 1} 하트 ${question.likes + Number(!!liked[question.id])}개`}><Heart size={17} fill={liked[question.id] ? "currentColor" : "none"} aria-hidden="true" /><span>{question.likes + Number(!!liked[question.id])}</span></button></li>
+          <li key={question.id}><span className="n">{index + 1}</span><span className="t">{question.text}</span><button type="button" className={`icbtn ${liked[question.id] ? "liked" : ""}`} onClick={() => onLike(question.id)} aria-pressed={!!liked[question.id]} aria-label={`질문 ${index + 1} 하트 ${question.likes}개`}><Heart size={17} fill={liked[question.id] ? "currentColor" : "none"} aria-hidden="true" /><span>{question.likes}</span></button></li>
         ))}
       </ol>
       {record.tip && <div className={`arc-tip ${expanded ? "open" : ""}`}><div className="arc-sub">분위기와 팁</div><p ref={tip}>{record.tip}</p></div>}

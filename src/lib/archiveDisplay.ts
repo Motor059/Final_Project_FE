@@ -8,7 +8,7 @@ export const archiveReportReasons = [
   { value: "AD", title: "광고, 홍보", description: "강의나 서비스 홍보가 목적이에요" },
   { value: "INAPPROPRIATE", title: "부적절한 내용", description: "욕설, 비방, 개인정보가 담겨 있어요" },
   { value: "COPIED", title: "다른 사이트에서 복사", description: "다른 커뮤니티나 사이트의 글을 옮겼어요" },
-  { value: "NDA", title: "비밀유지 위반", description: "회사가 공개하지 말라고 한 내용이에요" },
+  { value: "NDA_VIOLATION", title: "비밀유지 위반", description: "회사가 공개하지 말라고 한 내용이에요" },
 ];
 
 export function normalizeCompanyName(value: string) {
@@ -32,8 +32,8 @@ export function filterArchiveRecords(records: ArchiveRecord[], filters: ArchiveF
     && (filters.stage === "all" || record.stage === filters.stage)
     && (filters.role === "all" || (filters.role === "기타" ? !archiveRoles.slice(0, -1).includes(record.role) && !!record.role : record.role === filters.role)));
 }
-export function archiveLikeCount(record: ArchiveRecord, liked: Record<string, boolean>) {
-  return record.questions.reduce((sum, question) => sum + question.likes + Number(!!liked[question.id]), 0);
+export function archiveLikeCount(record: ArchiveRecord, _liked: Record<string, boolean>) {
+  return record.questions.reduce((sum, question) => sum + question.likes, 0);
 }
 export function localInterviewMonth() {
   const now = new Date();

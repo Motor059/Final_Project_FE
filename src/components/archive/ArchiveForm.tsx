@@ -11,7 +11,7 @@ interface ArchiveFormProps {
   companies: ArchiveCompany[];
   records: ArchiveRecord[];
   remaining: number;
-  onSubmit: (value: ArchiveSubmission) => boolean;
+  onSubmit: (value: ArchiveSubmission, firsthandConfirmed: boolean) => boolean | Promise<boolean>;
   onBack: () => void;
 }
 export default function ArchiveForm({ companies, records, remaining, onSubmit, onBack }: ArchiveFormProps) {
@@ -27,6 +27,8 @@ export default function ArchiveForm({ companies, records, remaining, onSubmit, o
   const [otherRole, setOtherRole] = useState("");
   const [tip, setTip] = useState("");
   const [error, setError] = useState("");
+  const [firsthandConfirmed, setFirsthandConfirmed] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
   const nextQuestionId = useRef(2);
   const focusNewQuestion = useRef(false);
   const submitted = useRef(false);
@@ -39,7 +41,19 @@ export default function ArchiveForm({ companies, records, remaining, onSubmit, o
   const filled = questions.map((item) => item.text.trim()).filter(Boolean);
   const periodDate = new Date(`${period}T00:00:00`);
   const validPeriod = !Number.isNaN(periodDate.getTime()) && localInterviewDate(periodDate) === period && period <= localInterviewDate();
-  const ready = !!(company && companyType && stage && validPeriod && filled.length && filled.length <= remaining);
+  const ready = !!(
+    company &&
+    companyType &&
+    stage &&
+    validPeriod &&
+    firsthandConfirmed &&
+    !submitting &&
+    filled.length > 0 &&
+    filled.length <= Math.min(10, remaining) &&
+    filled.every((question) =>
+      question.length >= 5 && question.length <= 500
+    )
+  );
   const selectCompany = (value: ArchiveCompany) => {
     setCompany(value); setCompanyQuery("");
     if (!companyType) setCompanyType(records.find((record) => record.companyId === value.id)?.companyType ?? null);
@@ -51,12 +65,39 @@ export default function ArchiveForm({ companies, records, remaining, onSubmit, o
         <div className="wrap narrow archive-form-heading"><button type="button" className="btn ghost sm" onClick={onBack}><ArrowLeft size={14} aria-hidden="true" />아카이브로</button><h1>어떤 질문을 받으셨나요?</h1><p>직접 겪은 질문을 공유해 주세요. 다른 지원자가 하트로 저장하면 면접 전에 다시 볼 수 있어요.</p></div>
       </section>
       <section className="archive-form-body"><div className="wrap narrow">
-        <form className="form" onSubmit={(event) => {
+        <form className="form" onSubmit={async (event) => {
           event.preventDefault();
+
           if (!ready || !company || !companyType || !stage || submitted.current) return;
+
           submitted.current = true;
-          const accepted = onSubmit({ company, companyType, format, stage, period, questions: filled, role: role === "기타" ? otherRole.trim() || role : role, tip: tip.trim() });
-          if (!accepted) { submitted.current = false; setError("등록 가능한 질문 수를 확인하고 다시 시도해 주세요."); }
+          setSubmitting(true);
+          setError("");
+
+          try {
+            const accepted = await onSubmit({
+              company,
+              companyType,
+              format,
+              stage,
+              period,
+              questions: filled,
+              role: role === "기타" ? otherRole.trim() || role : role,
+              tip: tip.trim(),
+            }, firsthandConfirmed);
+
+            if (!accepted) {
+              submitted.current = false;
+              setError("질문을 등록하지 못했습니다. 다시 시도해 주세요.");
+            }
+          } catch (error) {
+            submitted.current = false;
+            setError(error instanceof Error
+              ? error.message
+              : "질문 등록 중 오류가 발생했습니다.");
+          } finally {
+            setSubmitting(false);
+          }
         }}>
           <fieldset className="field"><legend className="fl"><span className="req">필수</span>면접 형식</legend><div className="opts c2">
             {([['qa', '일반 면접', '질문과 답변으로 진행'], ['pt', 'PT 면접', '주제 발표 후 질의응답']] as const).map(([value, title, description]) => <button type="button" className={`opt-card ${format === value ? "on" : ""}`} key={value} aria-pressed={format === value} onClick={() => { setFormat(value); if (value === "pt") setStage("tech"); }}><span className="t">{title}</span><span className="d">{description}</span></button>)}
@@ -76,14 +117,30 @@ export default function ArchiveForm({ companies, records, remaining, onSubmit, o
           <fieldset className="field"><legend className="fl"><span className="req">필수</span>질문 내용</legend><p className="hint">한 번에 여러 개 등록할 수 있어요.</p>
             {format === "pt" && <div className="note">PT 면접은 발표 주제와 발표 뒤에 받은 질문을 함께 적어 주세요. 면접 단계는 기술로 고정돼요.</div>}
             {questions.map((question, index) => <div className="qrow" key={question.id}><span className="qnum" aria-hidden="true">{index + 1}</span><textarea className="inp" rows={2} aria-label={`질문 ${index + 1}`} placeholder="면접관이 한 질문을 최대한 그대로 적어 주세요." value={question.text} ref={index === questions.length - 1 ? (element) => { if (element && focusNewQuestion.current) { focusNewQuestion.current = false; element.focus(); } } : undefined} onChange={(event) => setQuestions((previous) => previous.map((item) => item.id === question.id ? { ...item, text: event.target.value } : item))} />{questions.length > 1 && <button type="button" className="txtbtn question-remove" aria-label={`질문 ${index + 1} 삭제`} onClick={() => setQuestions((previous) => previous.filter((item) => item.id !== question.id))}>삭제</button>}</div>)}
-            <button type="button" className="addq" disabled={questions.length >= remaining} onClick={() => { const id = nextQuestionId.current++; focusNewQuestion.current = true; setQuestions((previous) => [...previous, { id, text: "" }]); }}><Plus size={17} aria-hidden="true" />질문 추가</button>
+            <button type="button" className="addq" disabled={questions.length >= Math.min(10, remaining)} onClick={() => { const id = nextQuestionId.current++; focusNewQuestion.current = true; setQuestions((previous) => [...previous, { id, text: "" }]); }}><Plus size={17} aria-hidden="true" />질문 추가</button>
           </fieldset>
           <div className="archive-optional-group">
-          <section className="panel archive-optional">
-            <fieldset className="field"><legend className="fl">직무 <span className="opt">선택</span></legend><div className="frow">{archiveRoles.map((value) => <button type="button" className={`chip ${role === value ? "on" : ""}`} key={value} aria-pressed={role === value} onClick={() => setRole(role === value ? "" : value)}>{value}</button>)}</div>{role === "기타" && <input className="inp" aria-label="기타 직무" value={otherRole} onChange={(event) => setOtherRole(event.target.value)} placeholder="직무를 입력해 주세요 (예: 보안, QA)" />}</fieldset>
-            <div className="field"><label className="fl" htmlFor="archive-tip">분위기와 팁 메모 <span className="opt">선택</span></label><textarea className="inp" id="archive-tip" rows={3} value={tip} onChange={(event) => setTip(event.target.value)} placeholder="예: 다대다 면접, 꼬리 질문이 3단계까지 이어졌어요." /></div>
-          </section>
-          <p className="archive-submission-notice">직접 경험한 질문만 등록해 주세요. 다른 사람의 글이나 비밀유지 대상 내용은 올리지 마세요.</p>
+            <section className="panel archive-optional">
+              <fieldset className="field"><legend className="fl">직무 <span className="opt">선택</span></legend><div className="frow">{archiveRoles.map((value) => <button type="button" className={`chip ${role === value ? "on" : ""}`} key={value} aria-pressed={role === value} onClick={() => setRole(role === value ? "" : value)}>{value}</button>)}</div>{role === "기타" && <input className="inp" aria-label="기타 직무" value={otherRole} onChange={(event) => setOtherRole(event.target.value)} placeholder="직무를 입력해 주세요 (예: 보안, QA)" />}</fieldset>
+              <div className="field"><label className="fl" htmlFor="archive-tip">분위기와 팁 메모 <span className="opt">선택</span></label><textarea className="inp" id="archive-tip" rows={3} value={tip} onChange={(event) => setTip(event.target.value)} placeholder="예: 다대다 면접, 꼬리 질문이 3단계까지 이어졌어요." /></div>
+            </section>
+            <p className="archive-submission-notice">직접 경험한 질문만 등록해 주세요. 다른 사람의 글이나 비밀유지 대상 내용은 올리지 마세요.</p>
+            <label style={{
+              display: "flex",
+              alignItems: "center",
+              gap: "8px",
+              marginTop: "12px",
+              fontSize: "14px"
+            }}>
+              <input
+                type="checkbox"
+                checked={firsthandConfirmed}
+                onChange={(event) =>
+                  setFirsthandConfirmed(event.target.checked)
+                }
+              />
+              직접 경험한 면접 질문임을 확인합니다.
+            </label>
           </div>
           <p className="hint archive-limit">하루에 질문 20개까지 등록할 수 있어요. 등록한 면접은 기출 질문의 내 면접 카드에서 언제든 삭제할 수 있어요.<br />추가로 등록할 수 있는 질문: {remaining}개</p>
           {error && <p className="archive-error" role="alert">{error}</p>}

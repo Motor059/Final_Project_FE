@@ -1,6 +1,8 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { Search } from "lucide-react";
 import { normalizeCompanyName, searchArchiveCompanies } from "@/lib/archiveDisplay";
+import { archiveApi } from "@/api/archiveApi";
+import { mapCompanySearch } from "@/lib/archiveMapper";
 import type { ArchiveCompany } from "@/types/archive";
 
 interface CompanySearchProps {
@@ -18,8 +20,70 @@ export default function CompanySearch({ companies, query, onQueryChange, onSelec
   const [activeIndex, setActiveIndex] = useState(0);
   const root = useRef<HTMLDivElement>(null);
   const id = useId();
-  const matches = searchArchiveCompanies(companies, query);
-  const canCreate = !!onCreate && !!normalizeCompanyName(query) && !companies.some((company) => [company.display, company.name, ...company.aliases].some((name) => normalizeCompanyName(name) === normalizeCompanyName(query)));
+  const [serverMatches, setServerMatches] = useState<ArchiveCompany[]>([]);
+  const [searching, setSearching] = useState(false);
+  const [searchError, setSearchError] = useState(false);
+
+  useEffect(() => {
+    const keyword = query.trim();
+
+    setServerMatches([]);
+    setSearchError(false);
+
+    if (!keyword || !onCreate) {
+      setSearching(false);
+      return;
+    }
+
+    const controller = new AbortController();
+
+    setSearching(true);
+
+    const timer = setTimeout(async () => {
+      try {
+        const result = await archiveApi.searchCompanies(
+          keyword,
+          controller.signal,
+          10
+        );
+
+        if (!controller.signal.aborted) {
+          setServerMatches(
+            result.companies.map(mapCompanySearch)
+          );
+        }
+      } catch (error) {
+        if (!controller.signal.aborted) {
+          console.error("기업 검색 실패:", error);
+          setSearchError(true);
+        }
+      } finally {
+        if (!controller.signal.aborted) {
+          setSearching(false);
+        }
+      }
+    }, 300);
+
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [query, Boolean(onCreate)]);
+
+  const matches = onCreate
+    ? serverMatches
+    : searchArchiveCompanies(companies, query);
+  const canCreate =
+    !!onCreate &&
+    !searching &&
+    !searchError &&
+    !!normalizeCompanyName(query) &&
+    ![...companies, ...matches].some((company) =>
+      [company.display, company.name, ...company.aliases].some(
+        (name) =>
+          normalizeCompanyName(name) === normalizeCompanyName(query)
+      )
+    );
   const optionCount = matches.length + Number(canCreate);
   const selectedIndex = Math.min(activeIndex, Math.max(0, optionCount - 1));
   const visible = open && !!query.trim();
@@ -63,7 +127,13 @@ export default function CompanySearch({ companies, query, onQueryChange, onSelec
               {!!counts?.[company.id] && <span className="ct">질문 {counts[company.id]}개</span>}
             </button>
           ))}
-          {!matches.length && <div className="empty">찾는 회사가 없어요</div>}
+          {searching ? (
+            <div className="empty">회사를 검색하고 있어요.</div>
+          ) : searchError ? (
+            <div className="empty">회사 검색에 실패했어요.</div>
+          ) : !matches.length ? (
+            <div className="empty">찾는 회사가 없어요</div>
+          ) : null}
           {canCreate && <button type="button" role="option" id={`${id}-option-${matches.length}`} aria-selected={selectedIndex === matches.length} className={selectedIndex === matches.length ? "hl" : ""} onPointerDown={(event) => event.preventDefault()} onClick={() => select(matches.length)}><span className="nm">‘{query.trim()}’로 직접 등록하기</span><span className="ct">목록에 없을 때만</span></button>}
         </div>
       )}
